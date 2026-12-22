@@ -359,13 +359,15 @@
 		 * The bootloader leaves the host clocked and the device powered.
 		 * Its clocks, resets, M-PHY and VCC come with the clock and PMIC
 		 * drivers. MediaTek's device tree for MT6833 disables
-		 * auto-hibernate on this host.
+		 * auto-hibernate on this host. Like MT6877's, it is a legacy
+		 * UFSHCI (IP version 0x20160706) that needs MCQ disabled.
 		 */
 		ufshci: ufshci@11270000 {
 			compatible = "mediatek,mt8183-ufshci";
 			reg = <0 0x11270000 0 0x2300>;
 			interrupts = <GIC_SPI 105 IRQ_TYPE_LEVEL_HIGH 0>;
 			mediatek,ufs-disable-ah8;
+			mediatek,ufs-disable-mcq;
 			status = "disabled";
 		};
 
