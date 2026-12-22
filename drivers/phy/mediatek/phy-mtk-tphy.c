@@ -111,11 +111,24 @@
 
 #define U3P_U2PHYDTM1		0x06C
 #define P2C_RG_UART_EN			BIT(16)
+#define P2C_FORCE_VBUSVALID		BIT(13)
+#define P2C_FORCE_SESSEND		BIT(12)
+#define P2C_FORCE_BVALID		BIT(11)
+#define P2C_FORCE_AVALID		BIT(10)
 #define P2C_FORCE_IDDIG		BIT(9)
+#define P2C_FORCE_IDPULLUP		BIT(8)
 #define P2C_RG_VBUSVALID		BIT(5)
 #define P2C_RG_SESSEND			BIT(4)
+#define P2C_RG_BVALID			BIT(3)
 #define P2C_RG_AVALID			BIT(2)
 #define P2C_RG_IDDIG			BIT(1)
+#define P2C_RG_IDPULLUP		BIT(0)
+#define P2C_FORCE_SESSION	(P2C_FORCE_VBUSVALID | P2C_FORCE_SESSEND | \
+				 P2C_FORCE_BVALID | P2C_FORCE_AVALID | \
+				 P2C_FORCE_IDPULLUP)
+#define P2C_RG_SESSION		(P2C_RG_VBUSVALID | P2C_RG_SESSEND | \
+				 P2C_RG_BVALID | P2C_RG_AVALID | \
+				 P2C_RG_IDPULLUP)
 
 #define U3P_U2PHYBC12C		0x080
 #define P2C_RG_CHGDT_EN		BIT(0)
@@ -334,6 +347,9 @@ struct mtk_phy_instance {
 	int pre_emphasis;
 	bool bc12_en;
 	bool type_force_mode;
+	/* VBUS and ID aren't wired to the port */
+	bool force_vbus;
+	enum phy_mode mode;
 };
 
 struct mtk_tphy {
@@ -864,65 +880,6 @@ static void u2_phy_instance_init(struct mtk_tphy *tphy,
 	dev_dbg(tphy->dev, "%s(%d)\n", __func__, index);
 }
 
-static void u2_phy_instance_power_on(struct mtk_tphy *tphy,
-	struct mtk_phy_instance *instance)
-{
-	struct u2phy_banks *u2_banks = &instance->u2_banks;
-	void __iomem *com = u2_banks->com;
-	u32 index = instance->index;
-
-	/* OTG Enable */
-	mtk_phy_set_bits(com + U3P_USBPHYACR6, PA6_RG_U2_OTG_VBUSCMP_EN);
-
-	mtk_phy_set_bits(com + U3P_U2PHYDTM1, P2C_RG_VBUSVALID | P2C_RG_AVALID);
-
-	mtk_phy_clear_bits(com + U3P_U2PHYDTM1, P2C_RG_SESSEND);
-
-	if (tphy->pdata->avoid_rx_sen_degradation && index) {
-		mtk_phy_set_bits(com + U3D_U2PHYDCR0, P2C_RG_SIF_U2PLL_FORCE_ON);
-
-		mtk_phy_set_bits(com + U3P_U2PHYDTM0, P2C_RG_SUSPENDM | P2C_FORCE_SUSPENDM);
-	}
-	dev_dbg(tphy->dev, "%s(%d)\n", __func__, index);
-}
-
-static void u2_phy_instance_power_off(struct mtk_tphy *tphy,
-	struct mtk_phy_instance *instance)
-{
-	struct u2phy_banks *u2_banks = &instance->u2_banks;
-	void __iomem *com = u2_banks->com;
-	u32 index = instance->index;
-
-	/* OTG Disable */
-	mtk_phy_clear_bits(com + U3P_USBPHYACR6, PA6_RG_U2_OTG_VBUSCMP_EN);
-
-	mtk_phy_clear_bits(com + U3P_U2PHYDTM1, P2C_RG_VBUSVALID | P2C_RG_AVALID);
-
-	mtk_phy_set_bits(com + U3P_U2PHYDTM1, P2C_RG_SESSEND);
-
-	if (tphy->pdata->avoid_rx_sen_degradation && index) {
-		mtk_phy_clear_bits(com + U3P_U2PHYDTM0, P2C_RG_SUSPENDM | P2C_FORCE_SUSPENDM);
-
-		mtk_phy_clear_bits(com + U3D_U2PHYDCR0, P2C_RG_SIF_U2PLL_FORCE_ON);
-	}
-
-	dev_dbg(tphy->dev, "%s(%d)\n", __func__, index);
-}
-
-static void u2_phy_instance_exit(struct mtk_tphy *tphy,
-	struct mtk_phy_instance *instance)
-{
-	struct u2phy_banks *u2_banks = &instance->u2_banks;
-	void __iomem *com = u2_banks->com;
-	u32 index = instance->index;
-
-	if (tphy->pdata->avoid_rx_sen_degradation && index) {
-		mtk_phy_clear_bits(com + U3D_U2PHYDCR0, P2C_RG_SIF_U2PLL_FORCE_ON);
-
-		mtk_phy_clear_bits(com + U3P_U2PHYDTM0, P2C_FORCE_SUSPENDM);
-	}
-}
-
 static void u2_phy_instance_set_mode(struct mtk_tphy *tphy,
 				     struct mtk_phy_instance *instance,
 				     enum phy_mode mode)
@@ -945,7 +902,90 @@ static void u2_phy_instance_set_mode(struct mtk_tphy *tphy,
 	default:
 		return;
 	}
+	instance->mode = mode;
+
+	/*
+	 * Without VBUS and ID inputs, the mode is the only source of a session:
+	 * report a valid one in host and device modes, and an ended one in OTG
+	 * mode, which the controller sees as VBUS going away.
+	 */
+	if (instance->force_vbus) {
+		tmp &= ~P2C_RG_SESSION;
+		tmp |= P2C_FORCE_SESSION | P2C_RG_IDPULLUP;
+		if (mode == PHY_MODE_USB_OTG)
+			tmp |= P2C_RG_SESSEND;
+		else
+			tmp |= P2C_RG_VBUSVALID | P2C_RG_BVALID | P2C_RG_AVALID;
+	}
 	writel(tmp, u2_banks->com + U3P_U2PHYDTM1);
+}
+
+static void u2_phy_instance_power_on(struct mtk_tphy *tphy,
+	struct mtk_phy_instance *instance)
+{
+	struct u2phy_banks *u2_banks = &instance->u2_banks;
+	void __iomem *com = u2_banks->com;
+	u32 index = instance->index;
+
+	/* OTG Enable */
+	mtk_phy_set_bits(com + U3P_USBPHYACR6, PA6_RG_U2_OTG_VBUSCMP_EN);
+
+	/* Forced session signals follow the mode, not the power state */
+	if (instance->force_vbus) {
+		u2_phy_instance_set_mode(tphy, instance, instance->mode);
+	} else {
+		mtk_phy_set_bits(com + U3P_U2PHYDTM1,
+				 P2C_RG_VBUSVALID | P2C_RG_AVALID);
+
+		mtk_phy_clear_bits(com + U3P_U2PHYDTM1, P2C_RG_SESSEND);
+	}
+
+	if (tphy->pdata->avoid_rx_sen_degradation && index) {
+		mtk_phy_set_bits(com + U3D_U2PHYDCR0, P2C_RG_SIF_U2PLL_FORCE_ON);
+
+		mtk_phy_set_bits(com + U3P_U2PHYDTM0, P2C_RG_SUSPENDM | P2C_FORCE_SUSPENDM);
+	}
+	dev_dbg(tphy->dev, "%s(%d)\n", __func__, index);
+}
+
+static void u2_phy_instance_power_off(struct mtk_tphy *tphy,
+	struct mtk_phy_instance *instance)
+{
+	struct u2phy_banks *u2_banks = &instance->u2_banks;
+	void __iomem *com = u2_banks->com;
+	u32 index = instance->index;
+
+	/* OTG Disable */
+	mtk_phy_clear_bits(com + U3P_USBPHYACR6, PA6_RG_U2_OTG_VBUSCMP_EN);
+
+	if (!instance->force_vbus) {
+		mtk_phy_clear_bits(com + U3P_U2PHYDTM1,
+				   P2C_RG_VBUSVALID | P2C_RG_AVALID);
+
+		mtk_phy_set_bits(com + U3P_U2PHYDTM1, P2C_RG_SESSEND);
+	}
+
+	if (tphy->pdata->avoid_rx_sen_degradation && index) {
+		mtk_phy_clear_bits(com + U3P_U2PHYDTM0, P2C_RG_SUSPENDM | P2C_FORCE_SUSPENDM);
+
+		mtk_phy_clear_bits(com + U3D_U2PHYDCR0, P2C_RG_SIF_U2PLL_FORCE_ON);
+	}
+
+	dev_dbg(tphy->dev, "%s(%d)\n", __func__, index);
+}
+
+static void u2_phy_instance_exit(struct mtk_tphy *tphy,
+	struct mtk_phy_instance *instance)
+{
+	struct u2phy_banks *u2_banks = &instance->u2_banks;
+	void __iomem *com = u2_banks->com;
+	u32 index = instance->index;
+
+	if (tphy->pdata->avoid_rx_sen_degradation && index) {
+		mtk_phy_clear_bits(com + U3D_U2PHYDCR0, P2C_RG_SIF_U2PLL_FORCE_ON);
+
+		mtk_phy_clear_bits(com + U3P_U2PHYDTM0, P2C_FORCE_SUSPENDM);
+	}
 }
 
 static void pcie_phy_instance_init(struct mtk_tphy *tphy,
@@ -1133,6 +1173,9 @@ static void phy_parse_property(struct mtk_tphy *tphy,
 		return;
 
 	instance->bc12_en = device_property_read_bool(dev, "mediatek,bc12");
+	instance->force_vbus = device_property_read_bool(dev, "mediatek,force-vbus");
+	/* No session until the controller gives the port a role */
+	instance->mode = PHY_MODE_USB_OTG;
 	device_property_read_u32(dev, "mediatek,eye-src",
 				 &instance->eye_src);
 	device_property_read_u32(dev, "mediatek,eye-vrt",
