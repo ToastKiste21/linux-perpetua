@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * Xiaomi Redmi Note 11S 5G (opal)
+ */
+
+/dts-v1/;
+#include "mt6833.dtsi"
+
+/ {
+	model = "Xiaomi Redmi Note 11S 5G";
+	compatible = "xiaomi,opal", "mediatek,mt6833";
+	chassis-type = "handset";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		bootargs = "rdinit=/init console=ttyS0,921600n8 console=tty0 fbcon=font:TER16x32 panic=10";
+		stdout-path = "serial0:921600n8";
+
+		/* The bootloader leaves the panel lit, scanning out this buffer */
+		framebuffer@7ba10000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0x7ba10000 0 (4352 * 2400)>;
+			width = <1080>;
+			height = <2400>;
+			stride = <4352>;
+			format = "a8r8g8b8";
+		};
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		/* The bootloader's tree gives the size */
+		reg = <0 0x40000000 0 0>;
+	};
+
+	/* The bootloader's tree gives the regions it reserves for firmware */
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/*
+		 * The bootloader reserves this region for pstore and passes
+		 * this layout to MediaTek's kernel; keeping it lets a kernel
+		 * booted from either slot read the other's records.
+		 */
+		ramoops@48090000 {
+			compatible = "ramoops";
+			reg = <0 0x48090000 0 0xe0000>;
+			record-size = <0x1000>;
+			console-size = <0x40000>;
+			ftrace-size = <0x1000>;
+			pmsg-size = <0x10000>;
+			no-map;
+		};
+
+		framebuffer@7ba10000 {
+			reg = <0 0x7ba10000 0 0x1df0000>;
+			no-map;
+		};
+	};
+};
+
+&u2phy {
+	status = "okay";
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&ufshci {
+	status = "okay";
+};
+
+/* Nothing reports the cable's role yet, so the port stays a peripheral */
+&usb {
+	dr_mode = "peripheral";
+	status = "okay";
+};
