@@ -5,9 +5,8 @@ chosen: 'fdt-handoff' does not match any of the regexes: '^framebuffer', '^pinct
 # mt6359.dtsi gives the PMIC #sound-dai-cells for the codec, which the MFD
 # binding does not list yet; MT6359 boards of other SoCs report it too.
 pmic (mediatek,mt6359): '#sound-dai-cells' does not match any of the regexes: '^pinctrl-[0-9]+$', '^vs(ys|[12])-ldo[1-9]-supply$', '^vsys-v[a-z]+[0-9]*-supply$'
-# MT6833's UFS M-PHY and the PMIC's VEMC have no driver yet; the host runs
-# on the bootloader's setup there, as on MT6877.
+# MT6833's UFS M-PHY has no driver yet; the host runs on the bootloader's
+# setup there, as on MT6877.
 ufshci@11270000 (mediatek,mt8183-ufshci): 'phys' is a required property
-ufshci@11270000 (mediatek,mt8183-ufshci): 'vcc-supply' is a required property
 # ufs-mediatek reads it, the binding does not document it yet.
 ufshci@11270000 (mediatek,mt8183-ufshci): Unevaluated properties are not allowed ('mediatek,ufs-disable-ah8' was unexpected)
