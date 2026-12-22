@@ -1,0 +1,5 @@
+# Xiaomi Redmi Note 11S 5G
+name='Xiaomi Redmi Note 11S 5G'
+vendor=mediatek
+soc=mt6833
+boot=android-v2
