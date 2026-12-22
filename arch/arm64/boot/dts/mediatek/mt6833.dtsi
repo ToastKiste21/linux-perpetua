@@ -370,6 +370,20 @@
 			#clock-cells = <1>;
 		};
 
+		/*
+		 * The bootloader sets the wrapper up and leaves it clocked; the
+		 * clock driver does not register its infracfg_ao gates yet.
+		 */
+		pwrap: pwrap@10026000 {
+			compatible = "mediatek,mt6833-pwrap",
+				     "mediatek,mt8195-pwrap", "syscon";
+			reg = <0 0x10026000 0 0x1000>;
+			reg-names = "pwrap";
+			interrupts = <GIC_SPI 220 IRQ_TYPE_LEVEL_HIGH 0>;
+			clocks = <&clk26m>, <&clk26m>;
+			clock-names = "spi", "wrap";
+		};
+
 		uart0: serial@11002000 {
 			compatible = "mediatek,mt6833-uart", "mediatek,mt6577-uart";
 			reg = <0 0x11002000 0 0x1000>;
