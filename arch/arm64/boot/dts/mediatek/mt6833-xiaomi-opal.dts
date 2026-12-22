@@ -183,6 +183,7 @@
 };
 
 &ufshci {
+	vcc-supply = <&mt6359_vemc_1_ldo_reg>;
 	status = "okay";
 };
 
