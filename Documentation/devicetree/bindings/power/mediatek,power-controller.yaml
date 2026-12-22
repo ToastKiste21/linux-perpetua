@@ -25,6 +25,7 @@ properties:
     enum:
       - mediatek,mt6735-power-controller
       - mediatek,mt6795-power-controller
+      - mediatek,mt6833-power-controller
       - mediatek,mt6858-power-controller
       - mediatek,mt6877-power-controller
       - mediatek,mt6893-power-controller
@@ -106,6 +107,7 @@ $defs:
         description: |
           Power domain index. Valid values are defined in:
               "include/dt-bindings/power/mt6795-power.h" - for MT8167 type power domain.
+              "include/dt-bindings/power/mediatek,mt6833-power.h" - for MT6833 type power domain.
               "include/dt-bindings/power/mediatek,mt6858-power.h" - for MT6858 type power domain.
               "include/dt-bindings/power/mediatek,mt6893-power.h" - for MT6893 type power domain.
               "include/dt-bindings/power/mediatek,mt6897-power.h" - for MT6897 type power domain.
@@ -183,6 +185,7 @@ allOf:
         compatible:
           contains:
             enum:
+              - mediatek,mt6833-power-controller
               - mediatek,mt6877-power-controller
               - mediatek,mt6897-power-controller
     then:
