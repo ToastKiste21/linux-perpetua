@@ -81,6 +81,11 @@
 	status = "okay";
 };
 
+/* VBUS goes to the charger only, and the USB-C port has no ID pin */
+&u2port0 {
+	mediatek,force-vbus;
+};
+
 &uart0 {
 	status = "okay";
 };
