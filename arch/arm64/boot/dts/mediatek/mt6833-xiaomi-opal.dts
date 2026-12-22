@@ -5,6 +5,7 @@
 
 /dts-v1/;
 #include "mt6833.dtsi"
+#include "mt6359.dtsi"
 
 / {
 	model = "Xiaomi Redmi Note 11S 5G";
@@ -79,6 +80,76 @@
 			no-map;
 		};
 	};
+};
+
+/*
+ * The preloader, LK and the TEE count the year in the RTC from 1968
+ * (MediaTek's RTC_MIN_YEAR), not from 1900.
+ */
+&mt6359rtc {
+	mediatek,min-year = <1968>;
+};
+
+/*
+ * MediaTek's device tree for opal keeps va09, vcore, vgpu11 (CPUs 6-7),
+ * vproc2 (CPUs 0-5), vpu, vrf12, vsram_others and vufs always on. The
+ * other supplies below have drivers of their own there, which this
+ * tree does not have yet.
+ */
+&mt6359_va09_ldo_reg {
+	regulator-always-on;
+};
+
+/* The pull-up of the battery's thermistor */
+&mt6359_vbif28_ldo_reg {
+	regulator-always-on;
+};
+
+/* DVDD of the panel, which the bootloader leaves lit */
+&mt6359_vcn13_ldo_reg {
+	regulator-always-on;
+};
+
+&mt6359_vcore_buck_reg {
+	regulator-always-on;
+};
+
+/* VCC of the UFS device */
+&mt6359_vemc_1_ldo_reg {
+	regulator-always-on;
+};
+
+&mt6359_vgpu11_buck_reg {
+	regulator-always-on;
+};
+
+&mt6359_vproc2_buck_reg {
+	regulator-always-on;
+};
+
+&mt6359_vpu_buck_reg {
+	regulator-always-on;
+};
+
+&mt6359_vrf12_ldo_reg {
+	regulator-always-on;
+};
+
+/* The GPU's SRAM, whose power domains stay as the bootloader left them */
+&mt6359_vsram_md_ldo_reg {
+	regulator-always-on;
+};
+
+&mt6359_vsram_others_ldo_reg {
+	regulator-always-on;
+};
+
+&mt6359_vufs_ldo_reg {
+	regulator-always-on;
+};
+
+&pmic {
+	interrupts-extended = <&pio 118 IRQ_TYPE_LEVEL_HIGH>;
 };
 
 &u2phy {
