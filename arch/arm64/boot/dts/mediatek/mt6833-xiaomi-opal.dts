@@ -4,6 +4,7 @@
  */
 
 /dts-v1/;
+#include <dt-bindings/input/linux-event-codes.h>
 #include "mt6833.dtsi"
 #include "mt6359.dtsi"
 
@@ -150,6 +151,22 @@
 
 &pmic {
 	interrupts-extended = <&pio 118 IRQ_TYPE_LEVEL_HIGH>;
+
+	/* Volume down is on the SoC's keypad */
+	keys {
+		compatible = "mediatek,mt6359-keys";
+		mediatek,long-press-mode = <1>;
+		power-off-time-sec = <0>;
+
+		power-key {
+			linux,keycodes = <KEY_POWER>;
+			wakeup-source;
+		};
+
+		home {
+			linux,keycodes = <KEY_VOLUMEUP>;
+		};
+	};
 };
 
 &u2phy {
