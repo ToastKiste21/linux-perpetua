@@ -23,6 +23,15 @@
 		bootargs = "rdinit=/init console=ttyS0,921600n8 console=tty0 fbcon=font:TER16x32 panic=10";
 		stdout-path = "serial0:921600n8";
 
+		fdt-handoff {
+			stock-compatible = "mediatek,MT6833";
+			/* Xiaomi LK passes the board ID on every boot */
+			stock-bootargs = "androidboot.board_id=S98018AA1";
+			keep-initrd;
+			/* The slot it booted, for whatever updates boot images */
+			keep-bootargs = "androidboot.slot_suffix=";
+		};
+
 		/* The bootloader leaves the panel lit, scanning out this buffer */
 		framebuffer@7ba10000 {
 			compatible = "simple-framebuffer";
