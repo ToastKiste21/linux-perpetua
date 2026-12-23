@@ -13,7 +13,9 @@
 
 #include <linux/device.h>
 #include <linux/iio/iio.h>
+#include <linux/ktime.h>
 #include <linux/regulator/consumer.h>
+#include <linux/workqueue.h>
 
 #define ST_LSM6DS3_DEV_NAME	"lsm6ds3"
 #define ST_LSM6DS3H_DEV_NAME	"lsm6ds3h"
@@ -424,6 +426,9 @@ enum st_lsm6dsx_fifo_mode {
  * @sip: Number of samples in a given pattern.
  * @ts_ref: Sensor timestamp reference for hw one.
  * @ext_info: Sensor settings if it is connected to i2c controller
+ * @oneshot_off: Powers the sensor down after the last one-shot read.
+ * @oneshot_valid: When the output of a sensor a one-shot read powered up
+ *		   is valid.
  */
 struct st_lsm6dsx_sensor {
 	char name[32];
@@ -445,6 +450,9 @@ struct st_lsm6dsx_sensor {
 		u32 slv_odr;
 		u8 addr;
 	} ext_info;
+
+	struct delayed_work oneshot_off;
+	ktime_t oneshot_valid;
 };
 
 /**

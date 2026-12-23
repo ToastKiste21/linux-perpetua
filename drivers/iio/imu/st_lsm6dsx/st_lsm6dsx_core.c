@@ -1931,14 +1931,78 @@ static u32 st_lsm6dsx_settle_us(struct st_lsm6dsx_sensor *sensor)
 	return 3 * period;
 }
 
+/*
+ * A one-shot read leaves the sensor powered this long, so that a poller
+ * reading x, y and z in turn, or reading again within this time, waits for
+ * the sensor to settle once and not on every read.
+ */
+#define ST_LSM6DSX_ONESHOT_HOLD_MS	1000
+
+/*
+ * Powers a sensor up or down for one-shot reads, if it is not already.
+ * The caller holds direct mode; conf_lock keeps enable_mask whole against
+ * the other sensor's reads and buffers, as st_lsm6dsx_update_fifo() does.
+ */
+static int st_lsm6dsx_oneshot_power(struct st_lsm6dsx_sensor *sensor, bool on)
+{
+	struct st_lsm6dsx_hw *hw = sensor->hw;
+	int err = 0;
+
+	mutex_lock(&hw->conf_lock);
+	if (!!(hw->enable_mask & BIT(sensor->id)) != on) {
+		err = st_lsm6dsx_sensor_set_enable(sensor, on);
+		if (!err && on)
+			sensor->oneshot_valid =
+				ktime_add_us(ktime_get(),
+					     st_lsm6dsx_settle_us(sensor));
+	}
+	mutex_unlock(&hw->conf_lock);
+
+	return err;
+}
+
+/* Powers down a sensor the last one-shot read left on. */
+static void st_lsm6dsx_oneshot_off(struct work_struct *work)
+{
+	struct st_lsm6dsx_sensor *sensor =
+		container_of(to_delayed_work(work), struct st_lsm6dsx_sensor,
+			     oneshot_off);
+	struct iio_dev *iio_dev = sensor->hw->iio_devs[sensor->id];
+
+	/* A buffer that took over powers the sensor down itself. */
+	if (!iio_dev || !iio_device_claim_direct(iio_dev))
+		return;
+
+	st_lsm6dsx_oneshot_power(sensor, false);
+
+	iio_device_release_direct(iio_dev);
+}
+
+/* Powers down a sensor a one-shot read left on, now; may sleep. */
+static void st_lsm6dsx_oneshot_stop(struct st_lsm6dsx_sensor *sensor)
+{
+	cancel_delayed_work_sync(&sensor->oneshot_off);
+	st_lsm6dsx_oneshot_off(&sensor->oneshot_off.work);
+}
+
+static void st_lsm6dsx_oneshot_cleanup(void *data)
+{
+	st_lsm6dsx_oneshot_stop(data);
+}
+
 static int st_lsm6dsx_read_oneshot(struct st_lsm6dsx_sensor *sensor,
 				   u8 addr, int *val)
 {
 	struct st_lsm6dsx_hw *hw = sensor->hw;
-	int err, delay;
+	s64 wait;
+	int err;
 	__le16 data;
 
-	err = st_lsm6dsx_sensor_set_enable(sensor, true);
+	/*
+	 * With no buffer running (the caller holds direct mode), the sensor
+	 * is on only if an earlier one-shot read left it on.
+	 */
+	err = st_lsm6dsx_oneshot_power(sensor, true);
 	if (err < 0)
 		return err;
 
@@ -1946,16 +2010,18 @@ static int st_lsm6dsx_read_oneshot(struct st_lsm6dsx_sensor *sensor,
 	 * we need to wait for sensor settling time before
 	 * reading data in order to avoid corrupted samples
 	 */
-	delay = st_lsm6dsx_settle_us(sensor);
-	fsleep(delay);
+	wait = ktime_us_delta(sensor->oneshot_valid, ktime_get());
+	if (wait > 0)
+		fsleep(wait);
 
 	err = st_lsm6dsx_read_locked(hw, addr, &data, sizeof(data));
-	if (err < 0)
+	if (err < 0) {
+		st_lsm6dsx_oneshot_power(sensor, false);
 		return err;
+	}
 
-	err = st_lsm6dsx_sensor_set_enable(sensor, false);
-	if (err < 0)
-		return err;
+	mod_delayed_work(system_power_efficient_wq, &sensor->oneshot_off,
+			 msecs_to_jiffies(ST_LSM6DSX_ONESHOT_HOLD_MS));
 
 	*val = (s16)le16_to_cpu(data);
 
@@ -2025,6 +2091,15 @@ static int st_lsm6dsx_write_raw(struct iio_dev *iio_dev,
 	default:
 		err = -EINVAL;
 		break;
+	}
+
+	/*
+	 * A sensor a one-shot read left on would go on at the old data
+	 * rate: power it down, the next read powers it up anew.
+	 */
+	if (!err) {
+		cancel_delayed_work(&sensor->oneshot_off);
+		err = st_lsm6dsx_oneshot_power(sensor, false);
 	}
 
 	iio_device_release_direct(iio_dev);
@@ -2678,6 +2753,11 @@ static struct iio_dev *st_lsm6dsx_alloc_iiodev(struct st_lsm6dsx_hw *hw,
 	sensor->gain = hw->settings->fs_table[id].fs_avl[0].gain;
 	sensor->watermark = 1;
 
+	/* before the device registers, so that it is cancelled after */
+	INIT_DELAYED_WORK(&sensor->oneshot_off, st_lsm6dsx_oneshot_off);
+	if (devm_add_action(hw->dev, st_lsm6dsx_oneshot_cleanup, sensor))
+		return NULL;
+
 	switch (id) {
 	case ST_LSM6DSX_ID_ACC:
 		iio_dev->info = &st_lsm6dsx_acc_info;
@@ -3049,6 +3129,10 @@ static int st_lsm6dsx_suspend(struct device *dev)
 			continue;
 
 		sensor = iio_priv(hw->iio_devs[i]);
+		/* a one-shot read's sensor stays off, the next read powers it up */
+		if (i == ST_LSM6DSX_ID_ACC || i == ST_LSM6DSX_ID_GYRO)
+			st_lsm6dsx_oneshot_stop(sensor);
+
 		if (!(hw->enable_mask & BIT(sensor->id)))
 			continue;
 
