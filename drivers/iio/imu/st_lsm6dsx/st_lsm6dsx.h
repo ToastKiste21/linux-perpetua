@@ -354,7 +354,8 @@ struct st_lsm6dsx_ext_dev_settings {
  * @reset: register address for reset.
  * @boot: register address for boot.
  * @bdu: register address for Block Data Update.
- * @id: List of hw id/device name supported by the driver configuration.
+ * @id: List of hw id/device name supported by the driver configuration,
+ *	with the gyroscope turn-on time from power-down in ms where known.
  * @channels: IIO channels supported by the device.
  * @irq_config: interrupts related registers.
  * @drdy_mask: register info for data-ready mask (addr + mask).
@@ -375,6 +376,7 @@ struct st_lsm6dsx_settings {
 		enum st_lsm6dsx_hw_id hw_id;
 		const char *name;
 		u8 wai;
+		u16 gyro_on_ms;
 	} id[ST_LSM6DSX_MAX_ID];
 	struct {
 		const struct iio_chan_spec *chan;
@@ -459,6 +461,7 @@ struct st_lsm6dsx_sensor {
  * @ts_gain: Hw timestamp rate after internal calibration.
  * @ts_sip: Total number of timestamp samples in a given pattern.
  * @sip: Total number of samples (acc/gyro/ts) in a given pattern.
+ * @gyro_on_ms: Gyroscope turn-on time from power-down in ms, 0 if unknown.
  * @buff: Device read buffer.
  * @irq_routing: pointer to interrupt routing configuration.
  * @enable_event: enabled event bitmask.
@@ -482,6 +485,7 @@ struct st_lsm6dsx_hw {
 	s64 ts_gain;
 	u8 ts_sip;
 	u8 sip;
+	u16 gyro_on_ms;
 
 	u8 irq_routing;
 	u8 enable_event[ST_LSM6DSX_EVENT_MAX];

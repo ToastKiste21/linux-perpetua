@@ -889,6 +889,8 @@ static const struct st_lsm6dsx_settings st_lsm6dsx_sensor_settings[] = {
 				.hw_id = ST_LSM6DSO_ID,
 				.name = ST_LSM6DSO_DEV_NAME,
 				.wai = 0x6c,
+				/* AN5192, table 17 */
+				.gyro_on_ms = 70,
 			}, {
 				.hw_id = ST_LSM6DSOX_ID,
 				.name = ST_LSM6DSOX_DEV_NAME,
@@ -1744,6 +1746,7 @@ static int st_lsm6dsx_check_whoami(struct st_lsm6dsx_hw *hw, int id,
 	}
 
 	*name = st_lsm6dsx_sensor_settings[i].id[j].name;
+	hw->gyro_on_ms = st_lsm6dsx_sensor_settings[i].id[j].gyro_on_ms;
 
 	return 0;
 }
@@ -1912,6 +1915,22 @@ int st_lsm6dsx_sensor_set_enable(struct st_lsm6dsx_sensor *sensor,
 	return __st_lsm6dsx_sensor_set_enable(sensor, enable);
 }
 
+/* How long after power-up a sensor's output is valid, in us. */
+static u32 st_lsm6dsx_settle_us(struct st_lsm6dsx_sensor *sensor)
+{
+	u32 period = 1000000000 / sensor->odr;
+
+	/*
+	 * From power-down the gyroscope of some parts first needs a turn-on
+	 * time before its output data rate starts to count, and then discards
+	 * up to 3 samples (LSM6DSO: AN5192, tables 17 and 18).
+	 */
+	if (sensor->id == ST_LSM6DSX_ID_GYRO && sensor->hw->gyro_on_ms)
+		return sensor->hw->gyro_on_ms * USEC_PER_MSEC + 4 * period;
+
+	return 3 * period;
+}
+
 static int st_lsm6dsx_read_oneshot(struct st_lsm6dsx_sensor *sensor,
 				   u8 addr, int *val)
 {
@@ -1927,8 +1946,8 @@ static int st_lsm6dsx_read_oneshot(struct st_lsm6dsx_sensor *sensor,
 	 * we need to wait for sensor settling time before
 	 * reading data in order to avoid corrupted samples
 	 */
-	delay = 1000000000 / sensor->odr;
-	usleep_range(3 * delay, 4 * delay);
+	delay = st_lsm6dsx_settle_us(sensor);
+	fsleep(delay);
 
 	err = st_lsm6dsx_read_locked(hw, addr, &data, sizeof(data));
 	if (err < 0)
