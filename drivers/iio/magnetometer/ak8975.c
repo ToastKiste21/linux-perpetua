@@ -205,8 +205,8 @@ static long ak09912_raw_to_gauss(u16 data)
 }
 
 /*
- * AK09919 has no fuse ROM sensitivity adjustment; sensitivity is fixed at
- * 0.15 uT/LSB (1500 micro-Gauss/LSB).
+ * AK09918 and AK09919 have no fuse ROM sensitivity adjustment; sensitivity
+ * is fixed at 0.15 uT/LSB (1500 micro-Gauss/LSB).
  */
 static long ak09919_raw_to_gauss(u16 data)
 {
@@ -388,12 +388,15 @@ static const struct ak_def ak_def_array[] = {
 			AK09912_REG_HZL},
 	},
 	[AK09918] = {
-		/* ak09918 is register compatible with ak09912 this is for avoid
-		 * unknown id messages.
+		/*
+		 * ak09918 is register compatible with ak09912, but it has no
+		 * fuse ROM: 0x1f is not a valid mode and ASAX..ASAZ read 0xff,
+		 * which made the scale (255 + 128) / 256 times too large.
 		 */
 		.type = AK09918,
-		.raw_to_gauss = ak09912_raw_to_gauss,
+		.raw_to_gauss = ak09919_raw_to_gauss,
 		.range = 32752,
+		.no_fuse_rom = true,
 		.ctrl_regs = {
 			AK09912_REG_ST1,
 			AK09912_REG_ST2,
