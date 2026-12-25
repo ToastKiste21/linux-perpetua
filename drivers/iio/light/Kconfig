@@ -643,6 +643,18 @@ config TCS3701
 	  This driver can also be built as a module.  If so, the module
 	  will be called tcs3701.
 
+config TSL2522
+	tristate "ams OSRAM TSL2522 ambient light sensor"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Say Y here if you want to build support for the ams OSRAM TSL2522
+	  ambient light sensor. It reads the visible and the infrared light,
+	  and the illuminance where the device tree has its coefficients.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called tsl2522.
+
 config SENSORS_TSL2563
 	tristate "TAOS TSL2560, TSL2561, TSL2562 and TSL2563 ambient light sensors"
 	depends on I2C
